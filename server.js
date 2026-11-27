@@ -33,12 +33,15 @@ const YTDLP_CANDIDATES = [
   'yt-dlp'
 ];
 
-let ytdlpPath = 'yt-dlp';
+let ytdlpPath = null;
 for (const c of YTDLP_CANDIDATES) {
   if (c !== 'yt-dlp' && fs.existsSync(c)) {
     ytdlpPath = c;
     break;
   }
+}
+if (!ytdlpPath && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+  ytdlpPath = 'yt-dlp';
 }
 
 const PORT = process.env.PORT || 3456;
@@ -142,8 +145,187 @@ function normalizeTargetInput(rawInput, platformHint = 'auto') {
   return { type: 'search', target: `ytsearch10:${trimmed}` };
 }
 
+// Pure-JS Cloud Analyzer Fallback (runs on Vercel / Serverless when yt-dlp binary is not installed)
+function extractYouTubeId(input) {
+  const m = (input || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+async function fetchYouTubeCloudInfo(targetUrl) {
+  const videoId = extractYouTubeId(targetUrl);
+  if (!videoId) return null;
+
+  const res = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9'
+    }
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+
+  const match = html.match(/ytInitialPlayerResponse\s*=\s*(\{[\s\S]*?\});\s*(?:var|const|let|<\/script>)/);
+  if (!match) return null;
+
+  let playerData;
+  try {
+    playerData = JSON.parse(match[1]);
+  } catch (_) {
+    return null;
+  }
+
+  const vd = playerData.videoDetails || {};
+  const sd = playerData.streamingData || {};
+  const combined = [...(sd.formats || []), ...(sd.adaptiveFormats || [])];
+
+  const formats = combined.map((f) => {
+    const mime = f.mimeType || '';
+    const isVideo = mime.startsWith('video/');
+    const isAudio = mime.startsWith('audio/');
+    const extMatch = mime.match(/\/([a-z0-9]+)/i);
+    return {
+      format_id: String(f.itag || ''),
+      height: f.height || 0,
+      width: f.width || 0,
+      fps: f.fps || 30,
+      ext: extMatch ? extMatch[1] : (isVideo ? 'mp4' : 'm4a'),
+      vcodec: isVideo ? (mime.split('codecs="')[1]?.split('"')[0] || 'avc1') : 'none',
+      acodec: isAudio || (sd.formats || []).includes(f) ? 'mp4a' : 'none',
+      filesize: f.contentLength ? Number(f.contentLength) : 0,
+      tbr: f.bitrate ? Math.round(f.bitrate / 1000) : 0,
+      url: f.url || null
+    };
+  });
+
+  const thumbs = vd.thumbnail?.thumbnails || [];
+  return {
+    id: vd.videoId || videoId,
+    title: vd.title || 'YouTube Video',
+    uploader: vd.author || 'YouTube',
+    duration: Number(vd.lengthSeconds || 0),
+    view_count: Number(vd.viewCount || 0),
+    thumbnail: thumbs.length ? thumbs[thumbs.length - 1].url : `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+    thumbnails: thumbs,
+    webpage_url: `https://www.youtube.com/watch?v=${videoId}`,
+    formats
+  };
+}
+
+async function fetchYouTubeCloudSearch(query) {
+  const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9'
+    }
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const match = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+  if (!match) return null;
+
+  try {
+    const data = JSON.parse(match[1]);
+    const sections = data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+    const entries = [];
+    for (const sec of sections) {
+      const items = sec?.itemSectionRenderer?.contents || [];
+      for (const item of items) {
+        const vr = item.videoRenderer;
+        if (!vr || !vr.videoId) continue;
+        entries.push({
+          id: vr.videoId,
+          title: vr.title?.runs?.[0]?.text || 'YouTube Video',
+          url: `https://www.youtube.com/watch?v=${vr.videoId}`,
+          duration: 0,
+          uploader: vr.ownerText?.runs?.[0]?.text || 'YouTube',
+          thumbnail: `https://i.ytimg.com/vi/${vr.videoId}/hqdefault.jpg`
+        });
+        if (entries.length >= 12) break;
+      }
+      if (entries.length >= 12) break;
+    }
+    return {
+      _type: 'playlist',
+      id: 'search',
+      title: `Hasil Pencarian: "${query}"`,
+      entries
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchCloudFallbackInfo(targetUrl, rawInput, normalizedType) {
+  if (normalizedType === 'search') {
+    const res = await fetchYouTubeCloudSearch(rawInput);
+    if (res) return { info: res, effectiveUrl: targetUrl, referer: '' };
+  }
+
+  const ytInfo = await fetchYouTubeCloudInfo(targetUrl);
+  if (ytInfo) {
+    return { info: ytInfo, effectiveUrl: targetUrl, referer: '' };
+  }
+
+  const sniffed = await universalPageSniff(targetUrl);
+  if (sniffed && sniffed.primaryStream) {
+    return {
+      info: {
+        id: crypto.randomBytes(6).toString('hex'),
+        title: sniffed.title,
+        thumbnail: sniffed.thumbnail,
+        uploader: new URL(targetUrl).hostname,
+        duration: 0,
+        formats: [
+          { format_id: 'best', height: 1080, width: 1920, fps: 30, ext: 'mp4', vcodec: 'h264', acodec: 'aac', url: sniffed.primaryStream },
+          { format_id: '720p', height: 720, width: 1280, fps: 30, ext: 'mp4', vcodec: 'h264', acodec: 'aac', url: sniffed.primaryStream }
+        ]
+      },
+      effectiveUrl: sniffed.primaryStream,
+      referer: sniffed.referer,
+      sniffedMeta: sniffed
+    };
+  }
+
+  // Try Cobalt public media API fallback for Instagram / TikTok / X / YouTube
+  try {
+    const cobaltRes = await fetch('https://api.cobalt.tools/', {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ url: targetUrl })
+    });
+    if (cobaltRes.ok) {
+      const cData = await cobaltRes.json();
+      if (cData && (cData.url || (Array.isArray(cData.picker) && cData.picker.length))) {
+        const directUrl = cData.url || cData.picker[0].url;
+        return {
+          info: {
+            id: crypto.randomBytes(6).toString('hex'),
+            title: cData.filename || 'Cloud Media',
+            thumbnail: cData.picker?.[0]?.thumb || null,
+            uploader: new URL(targetUrl).hostname,
+            duration: 0,
+            formats: [
+              { format_id: 'best', height: 1080, width: 1920, fps: 30, ext: 'mp4', vcodec: 'h264', acodec: 'aac', url: directUrl }
+            ]
+          },
+          effectiveUrl: directUrl,
+          referer: targetUrl
+        };
+      }
+    }
+  } catch (_) {}
+
+  return null;
+}
+
 function runYtdlpJson(args) {
   return new Promise((resolve, reject) => {
+    if (!ytdlpPath) {
+      return reject(new Error('YTDLP_UNAVAILABLE'));
+    }
     const proc = spawn(ytdlpPath, args, {
       env: {
         ...process.env,
@@ -630,37 +812,22 @@ const handleRequest = async (req, res) => {
       let sniffedMeta = null;
 
       try {
+        if (!ytdlpPath) throw new Error('YTDLP_UNAVAILABLE');
         info = await fetchMediaInfo(cleanUrl, cookiesFromBrowser, isPlaylistUrl);
       } catch (primaryErr) {
-        // IMBAConv Universal Fallback: Sniff HLS (.m3u8) / MP4 stream directly from any site (MissAV, embed players, etc.)
-        if (normalized.type === 'url') {
-          sniffedMeta = await universalPageSniff(cleanUrl);
-          if (sniffedMeta && sniffedMeta.primaryStream) {
-            effectiveUrl = sniffedMeta.primaryStream;
-            streamReferer = sniffedMeta.referer;
-            try {
-              info = await fetchMediaInfo(effectiveUrl, cookiesFromBrowser, false, streamReferer);
-              if (!info.title || info.title === 'playlist') info.title = sniffedMeta.title;
-              if (!info.thumbnail) info.thumbnail = sniffedMeta.thumbnail;
-            } catch (_) {
-              // Build direct HLS/MP4 capability object even if yt-dlp dump fails
-              info = {
-                id: crypto.randomBytes(6).toString('hex'),
-                title: sniffedMeta.title,
-                thumbnail: sniffedMeta.thumbnail,
-                uploader: new URL(cleanUrl).hostname,
-                duration: 0,
-                formats: [
-                  { format_id: 'best', height: 1080, width: 1920, fps: 30, ext: 'mp4', vcodec: 'h264', acodec: 'aac' },
-                  { format_id: '720p', height: 720, width: 1280, fps: 30, ext: 'mp4', vcodec: 'h264', acodec: 'aac' }
-                ]
-              };
-            }
-          } else {
-            throw primaryErr;
-          }
+        // Cloud / Universal Fallback (Works on Vercel Serverless & MissAV / HLS sites without yt-dlp)
+        const cloudResult = await fetchCloudFallbackInfo(cleanUrl, url.trim(), normalized.type);
+        if (cloudResult && cloudResult.info) {
+          info = cloudResult.info;
+          effectiveUrl = cloudResult.effectiveUrl || cleanUrl;
+          streamReferer = cloudResult.referer || '';
+          sniffedMeta = cloudResult.sniffedMeta || null;
         } else {
-          throw primaryErr;
+          throw new Error(
+            !ytdlpPath
+              ? 'Server Vercel sedang dalam mode Cloud ringan (tanpa binary yt-dlp). Link ini tidak dapat diekstrak langsung di Vercel; gunakan Railway/Render (Docker) atau jalankan lokal.'
+              : primaryErr.message
+          );
         }
       }
 
@@ -762,6 +929,66 @@ const handleRequest = async (req, res) => {
 
       if (!url) {
         return sendJson(res, 400, { error: 'URL wajib diisi.' });
+      }
+
+      // Serverless / Cloud mode without yt-dlp: resolve direct download URL via Cloud API / Sniffer
+      if (!ytdlpPath) {
+        try {
+          let directDownloadUrl = null;
+          let filename = `${title || 'imba-media'}.${mode === 'audio' ? (audioPreset.startsWith('wav') ? 'wav' : 'mp3') : container}`;
+
+          // 1. Direct stream URL already sniffed (.mp4 / .m3u8)
+          if (/\.(mp4|webm|m3u8|mp3|wav|m4a)(\?|$)/i.test(url)) {
+            directDownloadUrl = url;
+          }
+
+          // 2. Try Cobalt cloud converter API
+          if (!directDownloadUrl) {
+            const cobaltPayload = {
+              url: url.trim(),
+              downloadMode: mode === 'audio' ? 'audio' : 'auto',
+              audioFormat: mode === 'audio' ? (audioPreset.startsWith('wav') ? 'wav' : audioPreset === 'opus' ? 'opus' : 'mp3') : 'mp3',
+              videoQuality: resolution === 'max' ? 'max' : String(resolution)
+            };
+            const cRes = await fetch('https://api.cobalt.tools/', {
+              method: 'POST',
+              headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+              body: JSON.stringify(cobaltPayload)
+            });
+            if (cRes.ok) {
+              const cData = await cRes.json();
+              directDownloadUrl = cData.url || cData.picker?.[0]?.url || null;
+              if (cData.filename) filename = cData.filename;
+            }
+          }
+
+          // 3. Fallback to YouTube direct stream URL if available
+          if (!directDownloadUrl) {
+            const ytCloud = await fetchYouTubeCloudInfo(url.trim());
+            const playable = (ytCloud?.formats || []).find(f => f.url && (mode === 'audio' ? f.vcodec === 'none' : f.vcodec !== 'none' && f.acodec !== 'none'));
+            if (playable?.url) directDownloadUrl = playable.url;
+          }
+
+          // 4. Fallback to universal page sniffer (MissAV, etc.)
+          if (!directDownloadUrl) {
+            const sniffed = await universalPageSniff(url.trim());
+            if (sniffed?.primaryStream) directDownloadUrl = sniffed.primaryStream;
+          }
+
+          if (directDownloadUrl) {
+            return sendJson(res, 200, {
+              directUrl: directDownloadUrl,
+              fileName: filename,
+              status: 'direct'
+            });
+          }
+
+          return sendJson(res, 422, {
+            error: 'Server Vercel tidak memiliki binary yt-dlp/FFmpeg untuk memproses stream terenkripsi ini. Deploy Dockerfile ke Railway/Render atau gunakan di lokal untuk full 8K/WAV.'
+          });
+        } catch (cloudErr) {
+          return sendJson(res, 500, { error: cloudErr.message });
+        }
       }
 
       // If user clicked Instant 1-Click on a universal site like MissAV, auto-sniff stream if needed

@@ -779,6 +779,21 @@ async function startDownloadJob(options) {
       return;
     }
 
+    // Direct Cloud Download mode (Vercel Serverless)
+    if (data.directUrl) {
+      const a = document.createElement('a');
+      a.href = data.directUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.setAttribute('download', data.fileName || '');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showAlert(`✅ Link unduhan siap! Mengunduh ${data.fileName || 'media'}...`, 'loading');
+      setTimeout(hideAlert, 4000);
+      return;
+    }
+
     const jobId = data.jobId;
     createJobCard(jobId, options);
     subscribeJobEvents(jobId);
