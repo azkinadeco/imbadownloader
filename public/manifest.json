@@ -1,0 +1,9 @@
+{
+  "name": "IMBA Downloader Studio Pro",
+  "short_name": "IMBA Studio",
+  "description": "YouTube 8K/4K Max Video Downloader, 32-Bit/24-Bit WAV & MP3 320kbps Converter, and StorySaver",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080c",
+  "theme_color": "#8b5cf6"
+}

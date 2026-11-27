@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IMBA Studio</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#08080a" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Ultra-Clean Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/>
+          </svg>
+        </div>
+        <span class="brand-title">IMBA</span>
+      </div>
+
+      <nav class="nav-tabs" id="quickModeNav">
+        <button class="nav-tab active" data-quick-mode="all">Video</button>
+        <button class="nav-tab" data-quick-mode="wav">WAV / MP3</button>
+        <button class="nav-tab" data-quick-mode="story">Story</button>
+        <button class="nav-tab nav-tab-highlight" data-quick-mode="imbaconv">IMBAConv</button>
+        <button class="nav-tab" data-quick-mode="search">Cari</button>
+        <button class="nav-tab" data-quick-mode="batch">Batch</button>
+      </nav>
+
+      <div class="nav-right">
+        <select id="cookieBrowserSelect" class="cookie-select" title="Cookie Browser (untuk konten privat)">
+          <option value="">Publik</option>
+          <option value="chrome">Chrome</option>
+          <option value="safari">Safari</option>
+          <option value="brave">Brave</option>
+          <option value="firefox">Firefox</option>
+          <option value="edge">Edge</option>
+        </select>
+        <div class="engine-pill" id="engineStatus" title="Engine Status">
+          <span class="status-dot"></span>
+          <span class="status-label">Ready</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-wrap">
+    <!-- Minimalist Hero -->
+    <section class="hero">
+      <h1 class="hero-title" id="heroTitle">IMBA Downloader</h1>
+      <p class="hero-desc" id="heroSubtitle">4K/8K Video · WAV · MP3 · Story · Universal</p>
+
+      <!-- Single Link / Search / @Username Bar -->
+      <div class="command-card" id="singleInputBox">
+        <div class="command-row">
+          <div class="input-icon" id="platformBadge">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          </div>
+          <select id="platformHintSelect" class="hint-select hidden">
+            <option value="auto">Auto</option>
+            <option value="instagram">IG</option>
+            <option value="tiktok">TikTok</option>
+            <option value="youtube">YT</option>
+          </select>
+          <input
+            type="text"
+            id="urlInput"
+            class="command-input"
+            placeholder="Tempel link atau ketik judul..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="btn-subtle" id="pasteBtn">Tempel</button>
+          <button type="button" class="btn-subtle btn-square hidden" id="clearBtn" aria-label="Hapus">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+          <button type="button" class="btn-accent" id="analyzeBtn">
+            <span id="analyzeBtnText">Analisis</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+
+        <div class="command-footer">
+          <div class="instant-group">
+            <button type="button" class="chip-btn" data-instant="video-max">4K/8K Max</button>
+            <button type="button" class="chip-btn" data-instant="wav-32bit">WAV 32-bit</button>
+            <button type="button" class="chip-btn" data-instant="wav-24bit">WAV 24-bit</button>
+            <button type="button" class="chip-btn" data-instant="wav-16bit">WAV 16-bit</button>
+            <button type="button" class="chip-btn" data-instant="mp3-320">MP3 320k</button>
+          </div>
+          <button type="button" class="link-btn" id="tryDemoBtn">Demo</button>
+        </div>
+      </div>
+
+      <!-- IMBAConv Universal Box -->
+      <div class="command-card hidden" id="imbaconvBox">
+        <div class="command-row">
+          <div class="input-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <input
+            type="url"
+            id="imbaconvUrlInput"
+            class="command-input"
+            placeholder="Tempel link situs apapun (missav, .m3u8, embed)..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="btn-subtle" id="imbaconvPasteBtn">Tempel</button>
+          <button type="button" class="btn-accent" id="imbaconvAnalyzeBtn">Deteksi</button>
+        </div>
+        <div class="command-footer">
+          <div class="instant-group">
+            <button type="button" class="chip-btn" data-imbaconv-direct="mp4">Direct MP4</button>
+            <button type="button" class="chip-btn" data-imbaconv-direct="mkv">Direct MKV</button>
+            <button type="button" class="chip-btn" data-imbaconv-direct="wav">WAV</button>
+            <button type="button" class="chip-btn" data-imbaconv-direct="mp3">MP3</button>
+          </div>
+          <span class="mono-text">HLS · 8x Thread</span>
+        </div>
+      </div>
+
+      <!-- Batch Multi-Link Box -->
+      <div class="command-card hidden" id="batchInputBox">
+        <textarea
+          id="batchTextarea"
+          class="batch-textarea"
+          rows="4"
+          placeholder="Tempel daftar link (1 baris per link)..."
+        ></textarea>
+        <div class="batch-bottom">
+          <span id="batchCountLabel" class="mono-text">0 link</span>
+          <div class="toolbar-controls">
+            <select id="batchPresetSelect" class="field-select sm">
+              <option value="video|max|mp4">MP4 Max</option>
+              <option value="video|1080|mp4">MP4 1080p</option>
+              <option value="video|720|mp4">MP4 720p</option>
+              <option value="audio|wav-32bit|wav">WAV 32-bit</option>
+              <option value="audio|wav-24bit|wav">WAV 24-bit</option>
+              <option value="audio|wav-16bit|wav">WAV 16-bit</option>
+              <option value="audio|flac|flac">FLAC</option>
+              <option value="audio|mp3-320|mp3">MP3 320k</option>
+            </select>
+            <button type="button" class="btn-accent sm" id="startBatchBtn">Mulai</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="statusAlert" class="alert-bar hidden" role="status"></div>
+    </section>
+
+    <!-- Single Media Inspector Workspace -->
+    <section id="inspectorSection" class="workspace-section hidden">
+      <div class="workspace-grid">
+        <!-- Left Sidebar: Compact Preview + Collapsible Studio Options -->
+        <aside class="panel media-panel">
+          <div class="thumb-wrap">
+            <img id="mediaThumbnail" src="" alt="Thumbnail" />
+            <span class="badge-overlay badge-tl" id="mediaPlatformPill">YouTube</span>
+            <span class="badge-overlay badge-br" id="mediaDuration">00:00</span>
+            <a id="downloadThumbBtn" href="#" target="_blank" download class="badge-overlay badge-bl thumb-link">Cover HD</a>
+          </div>
+
+          <div class="panel-body">
+            <h2 class="media-title" id="mediaTitle">Judul</h2>
+            <div class="media-sub">
+              <span id="mediaUploader">Creator</span>
+              <span>·</span>
+              <span id="mediaViews">0</span>
+            </div>
+
+            <details class="studio-accordion">
+              <summary>Potong &amp; Efek Audio</summary>
+              <div class="accordion-body">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="trimStart">Mulai</label>
+                    <input type="text" id="trimStart" placeholder="00:00" class="field-input mono-input" />
+                  </div>
+                  <div class="field">
+                    <label for="trimEnd">Selesai</label>
+                    <input type="text" id="trimEnd" placeholder="Akhir" class="field-input mono-input" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="audioFxSelect">Efek DSP</label>
+                  <select id="audioFxSelect" class="field-select full">
+                    <option value="none">Original</option>
+                    <option value="bassboost">Bass Boost</option>
+                    <option value="nightcore">Nightcore</option>
+                    <option value="slowed">Slowed + Reverb</option>
+                    <option value="8d">8D Audio</option>
+                    <option value="karaoke">Karaoke</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="sampleRateSelect">Sample Rate</label>
+                  <select id="sampleRateSelect" class="field-select full">
+                    <option value="">Auto</option>
+                    <option value="44100">44.1 kHz</option>
+                    <option value="48000">48.0 kHz</option>
+                    <option value="96000">96.0 kHz</option>
+                  </select>
+                </div>
+
+                <div class="checks">
+                  <label class="check-item">
+                    <input type="checkbox" id="normalizeAudio" />
+                    <span>Normalisasi -16 LUFS</span>
+                  </label>
+                  <label class="check-item">
+                    <input type="checkbox" id="embedMetadata" checked />
+                    <span>ID3 &amp; Cover Art</span>
+                  </label>
+                </div>
+              </div>
+            </details>
+          </div>
+        </aside>
+
+        <!-- Right Main Panel: Compact Format Grid -->
+        <div class="panel format-panel">
+          <div class="panel-tabs">
+            <button type="button" class="panel-tab active" data-tab="video">Video</button>
+            <button type="button" class="panel-tab" data-tab="audio">Audio</button>
+            <button type="button" class="panel-tab" data-tab="chapters" id="chaptersTabBtn">
+              Chapters <span id="chaptersTabSub" class="tab-count"></span>
+            </button>
+          </div>
+
+          <div id="videoTabPane" class="tab-content">
+            <div class="toolbar">
+              <span class="toolbar-note">Resolusi</span>
+              <div class="toolbar-controls">
+                <select id="videoSubtitleSelect" class="field-select sm">
+                  <option value="">Sub: Off</option>
+                  <option value="id">Sub: ID</option>
+                  <option value="en">Sub: EN</option>
+                </select>
+                <select id="videoContainerSelect" class="field-select sm">
+                  <option value="mp4">MP4</option>
+                  <option value="mkv">MKV</option>
+                  <option value="webm">WebM</option>
+                </select>
+              </div>
+            </div>
+            <div id="videoResolutionsGrid" class="compact-grid"></div>
+          </div>
+
+          <div id="audioTabPane" class="tab-content hidden">
+            <div class="toolbar">
+              <span class="toolbar-note">Format</span>
+              <span class="mono-badge">WAV · FLAC · MP3</span>
+            </div>
+            <div id="audioPresetsGrid" class="compact-grid"></div>
+          </div>
+
+          <div id="chaptersTabPane" class="tab-content hidden">
+            <div class="toolbar">
+              <span class="toolbar-note">Bab &amp; Subtitle</span>
+              <div class="toolbar-controls">
+                <button type="button" class="btn-outline sm" id="dlSubIdBtn">SRT ID</button>
+                <button type="button" class="btn-outline sm" id="dlSubEnBtn">SRT EN</button>
+              </div>
+            </div>
+            <div id="chaptersListGrid" class="chapters-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Search / Playlist / Profile Collection Panel -->
+    <section id="playlistSection" class="panel collection-panel hidden">
+      <div class="collection-header">
+        <div>
+          <span class="mono-badge" id="collectionTypeChip">Koleksi</span>
+          <h2 class="collection-title" id="playlistTitle">Hasil</h2>
+          <p class="collection-sub" id="playlistMeta"></p>
+        </div>
+        <div class="collection-actions">
+          <select id="playlistPresetSelect" class="field-select sm">
+            <option value="video|max|mp4">MP4 Max</option>
+            <option value="audio|wav-24bit|wav">WAV 24-bit</option>
+            <option value="audio|wav-16bit|wav">WAV 16-bit</option>
+            <option value="audio|mp3-320|mp3">MP3 320k</option>
+          </select>
+          <button type="button" class="btn-accent sm" id="downloadAllPlaylistBtn">Unduh Semua</button>
+        </div>
+      </div>
+      <div id="playlistItemsGrid" class="collection-grid"></div>
+    </section>
+
+    <!-- Active Queue & Saved History -->
+    <section id="queueSection" class="queue-section">
+      <div class="queue-header">
+        <div class="seg-tabs">
+          <button type="button" class="seg-tab active" data-qtab="active">
+            Antrean <span class="count-pill" id="queueCounter">0</span>
+          </button>
+          <button type="button" class="seg-tab" data-qtab="history">
+            Riwayat <span class="count-pill" id="historyCounter">0</span>
+          </button>
+        </div>
+        <div>
+          <button type="button" class="btn-subtle sm" id="clearCompletedBtn">Bersihkan</button>
+          <button type="button" class="btn-subtle sm hidden" id="clearHistoryBtn">Hapus</button>
+        </div>
+      </div>
+
+      <div id="jobsList" class="jobs-stack">
+        <div class="empty-state" id="emptyQueueState">Belum ada unduhan.</div>
+      </div>
+
+      <div id="historyList" class="jobs-stack hidden"></div>
+    </section>
+  </main>
+
+  <!-- Built-in Studio Media Player Modal -->
+  <div id="mediaPlayerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="mono-badge" id="playerBadge">PREVIEW</span>
+          <h3 id="playerTitle">Preview</h3>
+        </div>
+        <button type="button" class="btn-subtle sm" id="closePlayerBtn">Tutup</button>
+      </div>
+      <div class="modal-body" id="playerStage"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
