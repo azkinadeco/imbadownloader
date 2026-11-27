@@ -43,12 +43,17 @@ for (const c of YTDLP_CANDIDATES) {
 
 const PORT = process.env.PORT || 3456;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DOWNLOAD_DIR = path.join(__dirname, 'downloads');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DOWNLOAD_DIR = IS_SERVERLESS
+  ? path.join('/tmp', 'imba-downloads')
+  : path.join(__dirname, 'downloads');
 const HISTORY_FILE = path.join(DOWNLOAD_DIR, 'history.json');
 
-if (!fs.existsSync(DOWNLOAD_DIR)) {
-  fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
-}
+try {
+  if (!fs.existsSync(DOWNLOAD_DIR)) {
+    fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+  }
+} catch (_) {}
 
 // Load persistent history
 let downloadHistory = [];
@@ -81,20 +86,22 @@ for (const item of downloadHistory) {
   }
 }
 
-// Cleanup old temporary job folders (older than 12 hours)
-setInterval(() => {
-  try {
-    const now = Date.now();
-    for (const [id, job] of jobs.entries()) {
-      if (now - job.createdAt > 12 * 60 * 60 * 1000) {
-        if (job.filePath && fs.existsSync(job.filePath)) {
-          try { fs.unlinkSync(job.filePath); } catch (_) {}
+// Cleanup old temporary job folders (older than 12 hours) — only in long-running server mode
+if (!IS_SERVERLESS) {
+  setInterval(() => {
+    try {
+      const now = Date.now();
+      for (const [id, job] of jobs.entries()) {
+        if (now - job.createdAt > 12 * 60 * 60 * 1000) {
+          if (job.filePath && fs.existsSync(job.filePath)) {
+            try { fs.unlinkSync(job.filePath); } catch (_) {}
+          }
+          jobs.delete(id);
         }
-        jobs.delete(id);
       }
-    }
-  } catch (_) {}
-}, 30 * 60 * 1000);
+    } catch (_) {}
+  }, 30 * 60 * 1000);
+}
 
 function detectPlatform(input) {
   const u = (input || '').toLowerCase();
@@ -527,7 +534,7 @@ const MIME_TYPES = {
   '.opus': 'audio/ogg'
 };
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   const parsedUrl = urlModule.parse(req.url, true);
   const pathname = parsedUrl.pathname || '/';
 
@@ -1201,13 +1208,18 @@ const server = http.createServer(async (req, res) => {
       res.end('Not Found');
     }
   }
-});
+};
 
-server.listen(PORT, () => {
-  console.log(`\n======================================================`);
-  console.log(`🚀 IMBA DOWNLOADER STUDIO PRO v2.0 RUNNING`);
-  console.log(`🌐 Local URL : http://localhost:${PORT}`);
-  console.log(`🔧 yt-dlp    : ${ytdlpPath}`);
-  console.log(`🎵 FFmpeg    : ${ffmpegPath || 'System / Direct Stream'}`);
-  console.log(`======================================================\n`);
-});
+if (require.main === module) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, () => {
+    console.log(`\n======================================================`);
+    console.log(`🚀 IMBA DOWNLOADER STUDIO PRO v2.0 RUNNING`);
+    console.log(`🌐 Local URL : http://localhost:${PORT}`);
+    console.log(`🔧 yt-dlp    : ${ytdlpPath}`);
+    console.log(`🎵 FFmpeg    : ${ffmpegPath || 'System / Direct Stream'}`);
+    console.log(`======================================================\n`);
+  });
+}
+
+module.exports = { handleRequest };
