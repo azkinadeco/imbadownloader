@@ -17,7 +17,10 @@ RUN npm ci --omit=dev || npm install --omit=dev
 
 COPY . .
 
-ENV PORT=3456
-EXPOSE 3456
+# Create writable downloads directory for non-root Hugging Face container user
+RUN mkdir -p /app/downloads && chmod -R 777 /app/downloads
+
+ENV PORT=7860
+EXPOSE 7860
 
 CMD ["node", "server.js"]
